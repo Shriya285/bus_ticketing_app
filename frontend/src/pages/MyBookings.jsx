@@ -1,186 +1,134 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import API from "../api/api";
-import CancelBookingModal from "../components/CancelBookingModal";
 import Navbar from "../components/Navbar";
+import Footer from "../components/Footer";
+import ConfirmModal from "../components/ConfirmModal";
+import { errorMessage, formatDateTime, formatDay, formatDuration, formatPrice, formatTime } from "../utils";
 
 export default function MyBookings() {
-  const [bookings, setBookings] = useState([]);
-  const [selectedBooking, setSelectedBooking] = useState(null);
-  const [selectedSeat, setSelectedSeat] = useState(null);
+  const [bookings, setBookings] = useState(null);
+  const [tab, setTab] = useState("Upcoming");
+  const [target, setTarget] = useState(null); // { booking, seat } (no seat = whole booking)
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(
+    () =>
+      API.get("/bookings/my")
+        .then((res) => setBookings(res.data))
+        .catch((err) => setError(errorMessage(err))),
+    []
+  );
 
   useEffect(() => {
-    fetchBookings();
-  }, []);
+    load();
+  }, [load]);
 
-  const fetchBookings = async () => {
+  const cancel = async () => {
+    const { booking, seat } = target;
+    setBusy(true);
+    setError("");
     try {
-      const res = await API.get("/bookings/my");
-      setBookings(res.data);
-    } catch {
-      alert("Failed to fetch bookings");
+      if (seat) await API.delete(`/bookings/${booking._id}/seat`, { data: { seatNumber: seat } });
+      else await API.delete(`/bookings/${booking._id}`);
+    } catch (err) {
+      setError(errorMessage(err));
     }
+    setTarget(null);
+    setBusy(false);
+    load();
   };
 
-  const confirmCancel = async () => {
-    try {
-      // 🔥 Cancel single seat
-      if (selectedSeat) {
-        await API.delete(`/bookings/${selectedBooking._id}/seat`, {
-          data: { seatNumber: selectedSeat },
-        });
-      }
-      // 🔥 Cancel entire booking
-      else {
-        await API.delete(`/bookings/${selectedBooking._id}`);
-      }
-
-      setSelectedBooking(null);
-      setSelectedSeat(null);
-      fetchBookings();
-    } catch {
-      alert("Cancel failed");
-    }
-  };
+  const upcoming = tab === "Upcoming";
+  const shown = bookings?.filter((b) => new Date(b.busId.startDateTime) > new Date() === upcoming);
 
   return (
     <>
-      <Navbar
-        active="bookings"
-        onLogout={() => {
-          localStorage.clear();
-          window.location.href = "/";
-        }}
-      />
+      <Navbar />
+      <main className="container">
+        <div className="row between">
+          <h1>My bookings</h1>
+          <div className="tabs">
+            {["Upcoming", "Past"].map((name) => (
+              <button key={name} className={tab === name ? "active" : ""} aria-pressed={tab === name}
+                onClick={() => setTab(name)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        </div>
 
-      <div style={styles.page}>
-        <div style={styles.container}>
-          <h2 style={styles.heading}>My Bookings</h2>
+        {error && <p className="message error">{error}</p>}
+        {!bookings && !error && <p className="empty">Loading…</p>}
+        {shown?.length === 0 && (
+          <p className="empty">
+            No {tab.toLowerCase()} trips. {upcoming && <Link to="/user">Search buses</Link>}
+          </p>
+        )}
 
-          {bookings.length === 0 ? (
-            <p style={styles.sub}>No bookings yet</p>
-          ) : (
-            bookings.map((b) => (
-              <div key={b._id} style={styles.card}>
-                <h3 style={styles.bus}>{b.busId.busNumber}</h3>
-
-                <p style={styles.route}>
-                  {b.busId.source} → {b.busId.destination}
-                </p>
-
-                <p style={styles.time}>
-                  🕒{" "}
-                  {new Date(b.busId.startDateTime).toLocaleString()} →{" "}
-                  {new Date(b.busId.endDateTime).toLocaleString()}
-                </p>
-
-                {/* 🔥 Seat chips */}
-                <div style={styles.seatRow}>
-                  {b.seats.map((seat) => (
-                    <span
-                      key={seat}
-                      style={styles.seat}
-                      title="Cancel this seat"
-                      onClick={() => {
-                        setSelectedBooking(b);
-                        setSelectedSeat(seat);
-                      }}
-                    >
-                      Seat {seat} ✖
-                    </span>
+        {shown?.map((booking) => (
+          <article key={booking._id} className="pass">
+            <div className="pass-main">
+              <header>
+                <span className="logo">BusBook</span>
+                <span>Boarding pass</span>
+              </header>
+              <div className="pass-route">
+                <div>
+                  <h2>{booking.busId.source}</h2>
+                  <span>{formatTime(booking.busId.startDateTime)}</span>
+                </div>
+                <div className="track">
+                  <span>{formatDuration(booking.busId.startDateTime, booking.busId.endDateTime)}</span>
+                </div>
+                <div>
+                  <h2>{booking.busId.destination}</h2>
+                  <span>{formatTime(booking.busId.endDateTime)}</span>
+                </div>
+              </div>
+              <dl>
+                <div><dt>Passenger</dt><dd>{localStorage.getItem("name")}</dd></div>
+                <div><dt>Date</dt><dd>{formatDay(booking.busId.startDateTime)}</dd></div>
+                <div><dt>Bus</dt><dd>{booking.busId.busNumber}</dd></div>
+              </dl>
+              {upcoming && (
+                <div className="row">
+                  {booking.seats.map((seat) => (
+                    <button key={seat} className="chip" onClick={() => setTarget({ booking, seat })}
+                      aria-label={`Cancel seat ${seat}`}>
+                      Seat {seat} ✕
+                    </button>
                   ))}
                 </div>
-
-                {/* 🔥 Cancel all */}
-                <button
-                  style={styles.cancelAll}
-                  onClick={() => {
-                    setSelectedBooking(b);
-                    setSelectedSeat(null);
-                  }}
-                >
-                  Cancel Entire Booking
+              )}
+            </div>
+            <div className="pass-stub">
+              <dl>
+                <div><dt>{booking.seats.length === 1 ? "Seat" : "Seats"}</dt><dd className="big">{booking.seats.join(", ")}</dd></div>
+                {/* The last six characters of the real booking id. */}
+                <div><dt>Reference</dt><dd>{booking._id.slice(-6).toUpperCase()}</dd></div>
+                <div><dt>Fare</dt><dd>{formatPrice(booking.busId.price * booking.seats.length)}</dd></div>
+              </dl>
+              {upcoming && (
+                <button className="btn outline-danger small" onClick={() => setTarget({ booking })}>
+                  Cancel booking
                 </button>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+              )}
+            </div>
+          </article>
+        ))}
+      </main>
+      <Footer />
 
-      {selectedBooking && (
-        <CancelBookingModal
-          booking={selectedBooking}
-          seatNumber={selectedSeat}
-          onConfirm={confirmCancel}
-          onCancel={() => {
-            setSelectedBooking(null);
-            setSelectedSeat(null);
-          }}
-        />
+      {target && (
+        <ConfirmModal title={target.seat ? `Cancel seat ${target.seat}?` : "Cancel entire booking?"}
+          confirmLabel="Yes, cancel" danger busy={busy} onConfirm={cancel} onClose={() => setTarget(null)}>
+          <p>{target.booking.busId.source} → {target.booking.busId.destination}</p>
+          <p>{formatDateTime(target.booking.busId.startDateTime)}</p>
+          <p>Seat {target.seat || target.booking.seats.join(", ")}</p>
+        </ConfirmModal>
       )}
     </>
   );
 }
-
-/* ---------- STYLES ---------- */
-const styles = {
-  page: {
-    background: "#2C3333",
-    minHeight: "100vh",
-    padding: "30px 0",
-  },
-  container: {
-    maxWidth: "900px",
-    margin: "0 auto",
-    padding: "0 24px",
-  },
-  heading: {
-    color: "#E7F6F2",
-    marginBottom: 24,
-  },
-  sub: {
-    color: "#A5C9CA",
-  },
-  card: {
-    background: "#395B64",
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-  },
-  bus: {
-    color: "#E7F6F2",
-    marginBottom: 6,
-  },
-  route: {
-    color: "#A5C9CA",
-    fontSize: 14,
-  },
-  time: {
-    color: "#E7F6F2",
-    fontSize: 14,
-    marginTop: 6,
-  },
-  seatRow: {
-    marginTop: 14,
-    display: "flex",
-    gap: 10,
-    flexWrap: "wrap",
-  },
-  seat: {
-    background: "#A5C9CA",
-    color: "#263232",
-    padding: "6px 12px",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 600,
-  },
-  cancelAll: {
-    marginTop: 14,
-    background: "#B85C5C",
-    color: "white",
-    border: "none",
-    padding: "10px 16px",
-    borderRadius: 10,
-    cursor: "pointer",
-    fontWeight: 600,
-  },
-};

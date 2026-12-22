@@ -1,29 +1,13 @@
-const express = require("express");
-const router = express.Router();
+const router = require("express").Router();
 const auth = require("../middleware/auth.middleware");
-// const bookingController = require("../controllers/booking.controller");
+const admin = require("../middleware/admin.middleware");
+const validate = require("../middleware/validate");
+const booking = require("../controllers/booking.controller");
 
-
-const {
-  bookSeat,
-  getMyBookings,
-  cancelSeat,
-  cancelEntireBooking,
-  getBookingsByBus,
-} = require("../controllers/booking.controller");
-// Book seat
-router.post("/", auth, bookSeat);
-
-// My bookings
-router.get("/my", auth, getMyBookings);
-
-// Cancel single seat
-router.delete("/:id/seat", auth, cancelSeat);
-
-// Cancel entire booking
-router.delete("/:id", auth, cancelEntireBooking);
-
-// Admin view bookings
-router.get("/bus/:busId", auth, getBookingsByBus);
+router.post("/", auth, validate.bookSeats, booking.bookSeats);
+router.get("/my", auth, booking.getMyBookings);
+router.delete("/:id/seat", auth, validate.validId("id"), validate.cancelSeat, booking.cancelSeat);
+router.delete("/:id", auth, validate.validId("id"), booking.cancelBooking);
+router.get("/bus/:busId", auth, admin, validate.validId("busId"), booking.getBookingsByBus);
 
 module.exports = router;
