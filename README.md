@@ -3,7 +3,7 @@
 **Live site:** https://busbook-zeta.vercel.app  
 **Classic design:** https://busbook-classic.vercel.app
 
-> The backend is not online yet, so logging in works only when you run the app locally.
+Try it with `user@demo.com` / `demo123`.
 
 Passengers search by route and date, pick seats on a visual seat map, book up to 6 at once, and cancel one seat or a whole booking. Admins create, reset and delete buses and see who is on board.
 
@@ -18,7 +18,7 @@ Passengers search by route and date, pick seats on a visual seat map, book up to
 ## Architecture
 
 ```
-React app (Vercel)  --HTTPS + JWT-->  Express API (Render)  --->  MongoDB Atlas
+React app (Vercel)  --HTTPS + JWT-->  Express API (Vercel)  --->  MongoDB Atlas
 
 Request: route -> auth -> validation -> controller -> model
 Any error: one error handler -> { "error": { "message": "..." } }
@@ -59,7 +59,7 @@ npm run dev              # http://localhost:5173
 
 ## Demo logins
 
-Created by `npm run seed`.
+Created by `npm run seed`. The live site uses a private admin password.
 
 | Role | Email | Password |
 |---|---|---|

@@ -1,0 +1,4 @@
+# Never upload private settings or local-only files
+.env*
+node_modules
+scripts
