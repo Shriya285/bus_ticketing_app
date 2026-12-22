@@ -1,78 +1,34 @@
-import { useNavigate } from "react-router-dom";
+import { NavLink } from "react-router-dom";
+import Logo from "./Logo";
 
-export default function Navbar({ active, onLogout }) {
-  const navigate = useNavigate();
+export default function Navbar({ overlay }) {
+  const isAdmin = localStorage.getItem("role") === "ADMIN";
+  const name = localStorage.getItem("name") || "";
+
+  const logout = () => {
+    localStorage.clear();
+    window.location.href = "/";
+  };
 
   return (
-    <div style={styles.nav}>
-      <div style={styles.container}>
-        <h2 style={styles.logo}>🚌 BusBook</h2>
-
-        <div style={styles.links}>
-          <button
-            onClick={() => navigate("/user")}
-            style={active === "buses" ? styles.active : styles.link}
-          >
-            All Buses
-          </button>
-
-          <button
-            onClick={() => navigate("/my-bookings")}
-            style={active === "bookings" ? styles.active : styles.link}
-          >
-            My Bookings
-          </button>
-
-          <button onClick={onLogout} style={styles.logout}>
-            Logout
-          </button>
+    <header className={`navbar ${overlay ? "overlay-bar" : ""}`}>
+      <div className="navbar-inner">
+        <Logo />
+        <nav>
+          {isAdmin ? (
+            <NavLink to="/admin">Dashboard</NavLink>
+          ) : (
+            <>
+              <NavLink to="/user">Search buses</NavLink>
+              <NavLink to="/my-bookings">My bookings</NavLink>
+            </>
+          )}
+        </nav>
+        <div className="account">
+          <span>{name}</span>
+          <button className="link" onClick={logout}>Log out</button>
         </div>
       </div>
-    </div>
+    </header>
   );
 }
-const styles = {
-  nav: {
-    background: "#2C3333",
-    padding: "15px 0",
-  },
-  container: {
-    maxWidth: "1400px",
-    margin: "0 auto",          // 🔥 CENTER NAV CONTENT
-    padding: "0 40px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  logo: {
-    color: "#E7F6F2",
-    margin: 0,
-  },
-  links: {
-    display: "flex",
-    gap: 25,
-    alignItems: "center",
-  },
-  link: {
-    cursor: "pointer",
-    opacity: 0.7,
-    background: "none",
-    border: "none",
-    color: "#E7F6F2",
-  },
-  active: {
-    fontWeight: "bold",
-    borderBottom: "2px solid #A5C9CA",
-    background: "none",
-    border: "none",
-    color: "#E7F6F2",
-  },
-  logout: {
-    background: "#A5C9CA",
-    border: "none",
-    padding: "8px 14px",
-    cursor: "pointer",
-    borderRadius: 6,
-    fontWeight: 600,
-  },
-};

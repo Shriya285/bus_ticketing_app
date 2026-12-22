@@ -1,12 +1,12 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import AdminDashboard from "./pages/AdminDashboard";
 import UserDashboard from "./pages/UserDashboard";
-import ProtectedRoute from "./components/ProtectedRoute";
 import MyBookings from "./pages/MyBookings";
+import ProtectedRoute from "./components/ProtectedRoute";
 
-
+const only = (role, page) => <ProtectedRoute allowedRole={role}>{page}</ProtectedRoute>;
 
 export default function App() {
   return (
@@ -14,33 +14,10 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute allowedRole="ADMIN">
-              <AdminDashboard />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/user"
-          element={
-            <ProtectedRoute allowedRole="USER">
-              <UserDashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/my-bookings"
-          element={
-            <ProtectedRoute allowedRole="USER">
-              <MyBookings />
-            </ProtectedRoute>
-          }
-        />
-
+        <Route path="/admin" element={only("ADMIN", <AdminDashboard />)} />
+        <Route path="/user" element={only("USER", <UserDashboard />)} />
+        <Route path="/my-bookings" element={only("USER", <MyBookings />)} />
+        <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </BrowserRouter>
   );

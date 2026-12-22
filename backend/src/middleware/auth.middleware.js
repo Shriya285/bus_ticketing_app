@@ -1,27 +1,17 @@
 const jwt = require("jsonwebtoken");
+const { jwtSecret } = require("../config/env");
+const HttpError = require("../utils/httpError");
 
 module.exports = (req, res, next) => {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader) {
-    return res.status(401).json({ message: "No token provided" });
-  }
-
   // Expect: "Bearer <token>"
-  const token = authHeader.split(" ")[1];
+  const [scheme, token] = (req.headers.authorization || "").split(" ");
+  if (scheme !== "Bearer" || !token) throw new HttpError(401, "Please log in");
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    req.user = {
-      userId: decoded.userId,
-      role: decoded.role,
-      name: decoded.name,
-      email: decoded.email,
-    };
-
-    next();
-  } catch (err) {
-    return res.status(401).json({ message: "Invalid token" });
+    const { userId, role } = jwt.verify(token, jwtSecret);
+    req.user = { userId, role };
+  } catch {
+    throw new HttpError(401, "Your session has expired. Please log in again");
   }
+  next();
 };
