@@ -1,169 +1,123 @@
-// import { useEffect, useState } from "react";
-// import API from "../api/api";
-// import Navbar from "../components/Navbar";
-// import BusCard from "../components/BusCard";
-
-// export default function UserDashboard() {
-//   const [buses, setBuses] = useState([]);
-//   const email = localStorage.getItem("email");
-
-//   useEffect(() => {
-//     fetchBuses();
-//   }, []);
-
-//   const fetchBuses = async () => {
-//     try {
-//       const res = await API.get("/buses");
-//       setBuses(res.data);
-//     } catch {
-//       alert("Failed to load buses");
-//     }
-//   };
-
-//   return (
-//     <>
-//       <Navbar
-//         active="buses"
-//         onLogout={() => {
-//           localStorage.clear();
-//           window.location.href = "/";
-//         }}
-//       />
-
-//       <div style={styles.page}>
-//         <div style={styles.container}>
-//           <h2 style={styles.heading}>User Dashboard</h2>
-//           <p style={styles.sub}>Welcome, {email}</p>
-
-//           {/* 🔥 Card wrapper to control spacing */}
-//           <div style={styles.listWrapper}>
-//             {buses.map((bus) => (
-//               <BusCard
-//                 key={bus._id}
-//                 bus={bus}
-//                 onSeatBooked={fetchBuses}
-//               />
-//             ))}
-//           </div>
-//         </div>
-//       </div>
-//     </>
-//   );
-// }
-
-// const styles = {
-//   page: {
-//     background: "linear-gradient(180deg, #2C3333 0%, #1f2424 100%)",
-//     minHeight: "100vh",
-//     padding: "40px 0",
-//     display: 'flex',
-//   justifyContent: 'center', // Centers horizontally
-//   alignItems: 'center',
-//   },
-
-//   container: {
-//     width: "100%",
-//     maxWidth: "1400px",
-//     margin: "0 auto",
-//     padding: "0 32px",
-//   },
-
-//   heading: {
-//     color: "#E7F6F2",
-//     marginBottom: "6px",
-//   },
-
-//   sub: {
-//     color: "#A5C9CA",
-//     marginBottom: "28px",
-//   },
-
-//   listWrapper: {
-//     display: "flex",
-//     flexDirection: "column",
-//     gap: "20px",
-//   },
-// };
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import API from "../api/api";
 import Navbar from "../components/Navbar";
+import SearchBar from "../components/SearchBar";
 import BusCard from "../components/BusCard";
+import PopularRoutes from "../components/PopularRoutes";
+import HowItWorks from "../components/HowItWorks";
+import Footer from "../components/Footer";
+import { dateKey, errorMessage } from "../utils";
+
+const SORTS = {
+  departure: { label: "Earliest", compare: (a, b) => new Date(a.startDateTime) - new Date(b.startDateTime) },
+  price: { label: "Cheapest", compare: (a, b) => a.price - b.price },
+  duration: {
+    label: "Fastest",
+    compare: (a, b) =>
+      new Date(a.endDateTime) - new Date(a.startDateTime) - (new Date(b.endDateTime) - new Date(b.startDateTime)),
+  },
+};
+
+const TIMES = {
+  Any: () => true,
+  Morning: (hour) => hour >= 5 && hour < 12,
+  Afternoon: (hour) => hour >= 12 && hour < 17,
+  Evening: (hour) => hour >= 17 && hour < 21,
+  Night: (hour) => hour >= 21 || hour < 5,
+};
+
+// One city list for both boxes, so that "swap" always works.
+const unique = (values) => [...new Set(values)].sort();
 
 export default function UserDashboard() {
-  const [buses, setBuses] = useState([]);
-  const email = localStorage.getItem("email");
+  const [buses, setBuses] = useState(null); // null means still loading
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState({ from: "", to: "", date: "" });
+  const [sort, setSort] = useState("departure");
+  const [time, setTime] = useState("Any");
+  const [openId, setOpenId] = useState(null); // only one seat map open at a time
+
+  const load = useCallback(
+    () =>
+      API.get("/buses")
+        .then((res) => {
+          setBuses(res.data);
+          setError("");
+        })
+        .catch((err) => setError(errorMessage(err))),
+    []
+  );
 
   useEffect(() => {
-    fetchBuses();
-  }, []);
+    load();
+  }, [load]);
 
-  const fetchBuses = async () => {
-    try {
-      const res = await API.get("/buses");
-      setBuses(res.data);
-    } catch {
-      alert("Failed to load buses");
-    }
-  };
+  // Searching and sorting happen in the browser: the list is small.
+  const upcoming = (buses || []).filter((b) => new Date(b.startDateTime) > new Date());
+  const cities = unique(upcoming.flatMap((b) => [b.source, b.destination]));
+  const results = upcoming
+    .filter(
+      (b) =>
+        (!search.from || b.source === search.from) &&
+        (!search.to || b.destination === search.to) &&
+        (!search.date || dateKey(b.startDateTime) === search.date) &&
+        TIMES[time](new Date(b.startDateTime).getHours())
+    )
+    .sort(SORTS[sort].compare);
 
   return (
     <>
-      <Navbar
-        active="buses"
-        onLogout={() => {
-          localStorage.clear();
-          window.location.href = "/";
-        }}
-      />
+      <Navbar overlay />
+      <section className="hero">
+        <div className="container">
+          <h1>Where are you headed, {localStorage.getItem("name")?.split(" ")[0]}?</h1>
+          <p>Compare departures and choose the exact seat you want.</p>
+        </div>
+      </section>
+      <div className="container search-dock">
+        <SearchBar cities={cities} search={search} onChange={setSearch} />
+      </div>
 
-      <div style={styles.page}>
-        <div style={styles.container}>
-          <h2 style={styles.heading}>User Dashboard</h2>
-          <p style={styles.sub}>Welcome, {email}</p>
+      <main className="container">
+        <PopularRoutes buses={upcoming}
+          onPick={(from, to) => setSearch({ from, to, date: "" })} />
 
-          {/* 🔥 Card wrapper to control spacing */}
-          <div style={styles.listWrapper}>
-            {buses.map((bus) => (
-              <BusCard
-                key={bus._id}
-                bus={bus}
-                onSeatBooked={fetchBuses}
-              />
+        <div className="row between">
+          <h2>{buses ? `${results.length} ${results.length === 1 ? "departure" : "departures"}` : "Departures"}</h2>
+          <div className="tabs" aria-label="Sort by">
+            {Object.entries(SORTS).map(([key, { label }]) => (
+              <button key={key} className={sort === key ? "active" : ""} aria-pressed={sort === key}
+                onClick={() => setSort(key)}>
+                {label}
+              </button>
             ))}
           </div>
         </div>
-      </div>
+
+        <div className="filters" aria-label="Departure time">
+          <span className="muted">Departure</span>
+          {Object.keys(TIMES).map((name) => (
+            <button key={name} className={time === name ? "active" : ""} aria-pressed={time === name}
+              onClick={() => setTime(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+
+        {error && <p className="message error">{error}</p>}
+        {!buses && !error && <p className="empty">Loading buses…</p>}
+        {buses && results.length === 0 && (
+          <p className="empty">No buses match this search. Try another date, route or time.</p>
+        )}
+        <div className="departures">
+          {results.map((bus) => (
+            <BusCard key={bus._id} bus={bus} onChange={load} open={openId === bus._id}
+              onToggle={() => setOpenId(openId === bus._id ? null : bus._id)} />
+          ))}
+        </div>
+        <HowItWorks />
+      </main>
+      <Footer />
     </>
   );
 }
-
-const styles = {
-  page: {
-    background: "linear-gradient(180deg, #2C3333 0%, #1f2424 100%)",
-    minHeight: "100vh",
-    padding: "40px 0",
-  },
-
-  container: {
-    width: "100%",
-    maxWidth: "1400px",
-    margin: "0 auto",
-    padding: "0 32px",
-  },
-
-  heading: {
-    color: "#E7F6F2",
-    marginBottom: "6px",
-  },
-
-  sub: {
-    color: "#A5C9CA",
-    marginBottom: "28px",
-  },
-
-  listWrapper: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "20px",
-  },
-};

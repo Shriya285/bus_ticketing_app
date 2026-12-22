@@ -1,5 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "@fontsource/marcellus";
+import "@fontsource-variable/hanken-grotesk";
 import App from "./App";
 import "./index.css";
 

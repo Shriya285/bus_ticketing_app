@@ -1,299 +1,132 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import API from "../api/api";
+import Navbar from "../components/Navbar";
 import CreateBusForm from "../components/CreateBusForm";
-import AdminSeatGrid from "../components/AdminSeatGrid";
-import ResetBusModal from "../components/ResetBusModal";
+import SeatMap from "../components/SeatMap";
+import ConfirmModal from "../components/ConfirmModal";
+import { errorMessage, formatDateTime, formatPrice } from "../utils";
 
 export default function AdminDashboard() {
   const [buses, setBuses] = useState([]);
-  const [selectedBusId, setSelectedBusId] = useState(null);
-  const [busBookings, setBusBookings] = useState([]);
-  const [busToReset, setBusToReset] = useState(null);
+  const [open, setOpen] = useState(null); // { busId, bookings }
+  const [pending, setPending] = useState(null); // { bus, action: "reset" | "delete" }
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(
+    () =>
+      API.get("/buses")
+        .then((res) => setBuses(res.data))
+        .catch((err) => setError(errorMessage(err))),
+    []
+  );
 
   useEffect(() => {
-    fetchBuses();
-  }, []);
+    load();
+  }, [load]);
 
-  const fetchBuses = async () => {
-    try {
-      const res = await API.get("/buses");
-      setBuses(res.data);
-    } catch {
-      alert("Failed to fetch buses");
-    }
-  };
-
-  const fetchBusBookings = async (busId) => {
-    setBusBookings([]);
-    setSelectedBusId(busId);
-
+  const showBookings = async (busId) => {
+    setError("");
     try {
       const res = await API.get(`/bookings/bus/${busId}`);
-      setBusBookings(res.data);
-    } catch {
-      alert("Failed to fetch bookings");
+      setOpen({ busId, bookings: res.data });
+    } catch (err) {
+      setError(errorMessage(err));
     }
   };
 
-  const resetBus = async (id) => {
+  const runPending = async () => {
+    const { bus, action } = pending;
+    setBusy(true);
+    setError("");
     try {
-      await API.put(`/buses/reset/${id}`);
-      setSelectedBusId(null);
-      setBusBookings([]);
-      fetchBuses();
-    } catch {
-      alert("Reset failed");
+      if (action === "reset") await API.put(`/buses/reset/${bus._id}`);
+      else await API.delete(`/buses/${bus._id}`);
+      setOpen(null);
+    } catch (err) {
+      setError(errorMessage(err));
     }
+    setPending(null);
+    setBusy(false);
+    load();
   };
 
-  const deleteBus = async (id) => {
-    if (!window.confirm("Delete this bus permanently?")) return;
-
-    try {
-      await API.delete(`/buses/${id}`);
-      fetchBuses();
-    } catch {
-      alert("Delete failed");
-    }
-  };
-
-  const handleLogout = () => {
-    localStorage.clear();
-    window.location.href = "/";
-  };
+  const bookedCount = (bus) => bus.seats.filter((s) => s.status === "BOOKED").length;
+  const sold = buses.reduce((sum, bus) => sum + bookedCount(bus), 0);
+  const capacity = buses.reduce((sum, bus) => sum + bus.seats.length, 0);
+  const stats = [
+    ["Buses", buses.length],
+    ["Seats booked", `${sold} / ${capacity}`],
+    ["Booked fare value", formatPrice(buses.reduce((sum, bus) => sum + bookedCount(bus) * bus.price, 0))],
+  ];
 
   return (
-    <div style={styles.page}>
-      <div style={styles.container}>
-        <div style={styles.header}>
-          <h2 style={styles.title}>🛠 Admin Dashboard</h2>
-          <button style={styles.logout} onClick={handleLogout}>
-            Logout
-          </button>
+    <>
+      <Navbar />
+      <main className="container admin">
+        <h1>Admin dashboard</h1>
+        <div className="stats">
+          {stats.map(([label, value]) => (
+            <div key={label} className="card">
+              <span className="muted">{label}</span>
+              <strong>{value}</strong>
+            </div>
+          ))}
         </div>
+        <CreateBusForm onBusCreated={load} />
+        {error && <p className="message error">{error}</p>}
 
-        <CreateBusForm onBusCreated={fetchBuses} />
+        <h2>All buses</h2>
+        {buses.length === 0 && <p className="muted">No buses yet.</p>}
+        {buses.map((bus) => {
+          const booked = bookedCount(bus);
+          const bookings = open?.busId === bus._id ? open.bookings : null;
+          const passengers = {};
+          bookings?.forEach((b) => b.seats.forEach((n) => (passengers[n] = b.userId?.name)));
 
-        <h3 style={styles.section}>All Buses</h3>
-
-        {buses.length === 0 ? (
-          <p style={styles.empty}>No buses available</p>
-        ) : (
-          buses.map((bus) => {
-            const totalSeats = bus.seats.length;
-            const bookedSeats = bus.seats.filter(
-              (s) => s.status === "BOOKED"
-            );
-
-            return (
-              <div key={bus._id} style={styles.card}>
-                <div style={styles.cardTop}>
-                  <div>
-                    <h4 style={styles.busNo}>{bus.busNumber}</h4>
-                    <p style={styles.route}>
-                      {bus.source} → {bus.destination}
-                    </p>
-                  </div>
-
-                  <div style={styles.price}>₹ {bus.price}</div>
+          return (
+            <article key={bus._id} className="card">
+              <div className="row between">
+                <div>
+                  <h3>{bus.source} → {bus.destination}</h3>
+                  <p className="muted">{bus.busNumber} · {formatDateTime(bus.startDateTime)}</p>
+                  <p>{booked} / {bus.seats.length} seats booked</p>
+                  <progress value={booked} max={bus.seats.length} />
                 </div>
-
-                <div style={styles.meta}>
-                  <span>
-                    🕒 {new Date(bus.startDateTime).toLocaleString()}
-                  </span>
-                  <span>
-                    → {new Date(bus.endDateTime).toLocaleString()}
-                  </span>
-                </div>
-
-                <p style={styles.seats}>
-                  {bookedSeats.length} / {totalSeats} seats booked
-                </p>
-
-                <div style={styles.actions}>
-                  <button
-                    style={styles.secondary}
-                    onClick={() => fetchBusBookings(bus._id)}
-                  >
-                    View Bookings
-                  </button>
-
-                  {/* ✅ RESET BUS BUTTON */}
-                  <button
-                    style={styles.warning}
-                    onClick={() => setBusToReset(bus)}
-                  >
-                    Reset Bus
-                  </button>
-
-                  <button
-                    style={styles.danger}
-                    onClick={() => deleteBus(bus._id)}
-                  >
-                    Delete Bus
-                  </button>
-                </div>
-
-                {/* BOOKINGS + SEAT GRID */}
-                {selectedBusId === bus._id && (
-                  <div style={styles.bookings}>
-                    <h5>Bookings</h5>
-
-                    {busBookings.length === 0 ? (
-                      <p style={styles.empty}>
-                        No bookings for this bus
-                      </p>
-                    ) : (
-                      <>
-                        <ul style={styles.list}>
-                          {busBookings.map((b) => (
-                            <li key={b._id}>
-                              Seats {b.seats.join(", ")} — {b.userId.name}
-                            </li>
-                          ))}
-                        </ul>
-
-                        <AdminSeatGrid
-                          bus={bus}
-                          bookings={busBookings}
-                        />
-                      </>
-                    )}
-                  </div>
-                )}
+                <span className="price">{formatPrice(bus.price)}</span>
               </div>
-            );
-          })
-        )}
-      </div>
+              <div className="row">
+                <button className="btn ghost" onClick={() => (bookings ? setOpen(null) : showBookings(bus._id))}>
+                  {bookings ? "Hide bookings" : "View bookings"}
+                </button>
+                <button className="btn ghost" onClick={() => setPending({ bus, action: "reset" })}>Reset</button>
+                <button className="btn outline-danger" onClick={() => setPending({ bus, action: "delete" })}>Delete</button>
+              </div>
 
-      {/* ✅ RESET MODAL (GLOBAL, NOT INSIDE MAP) */}
-      {busToReset && (
-        <ResetBusModal
-          bus={busToReset}
-          onConfirm={async () => {
-            await resetBus(busToReset._id);
-            setBusToReset(null);
-          }}
-          onCancel={() => setBusToReset(null)}
-        />
+              {bookings && (
+                <>
+                  {bookings.length === 0 && <p className="muted">No bookings for this bus.</p>}
+                  <ul className="passengers">
+                    {bookings.map((b) => (
+                      <li key={b._id}>Seat {b.seats.join(", ")}: {b.userId?.name} ({b.userId?.email})</li>
+                    ))}
+                  </ul>
+                  <SeatMap seats={bus.seats} passengers={passengers} />
+                </>
+              )}
+            </article>
+          );
+        })}
+      </main>
+
+      {pending && (
+        <ConfirmModal title={pending.action === "reset" ? "Reset bus?" : "Delete bus?"}
+          confirmLabel={pending.action === "reset" ? "Reset" : "Delete"} danger busy={busy}
+          onConfirm={runPending} onClose={() => setPending(null)}>
+          <p>{pending.bus.busNumber}: {pending.bus.source} → {pending.bus.destination}</p>
+          <p>This cancels all bookings for this bus{pending.action === "delete" && " and removes it"}.</p>
+        </ConfirmModal>
       )}
-    </div>
+    </>
   );
 }
-
-/* ---------- STYLES ---------- */
-const styles = {
-  page: {
-    minHeight: "100vh",
-    background: "#2C3333",
-    padding: "30px 0",
-  },
-  container: {
-    maxWidth: 1200,
-    margin: "0 auto",
-    padding: "0 24px",
-  },
-  header: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 30,
-  },
-  title: {
-    color: "#E7F6F2",
-  },
-  logout: {
-    background: "#A5C9CA",
-    border: "none",
-    padding: "8px 14px",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 600,
-  },
-  section: {
-    color: "#E7F6F2",
-    margin: "30px 0 20px",
-  },
-  card: {
-    background: "#395B64",
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
-  },
-  cardTop: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  busNo: {
-    color: "#E7F6F2",
-  },
-  route: {
-    color: "#A5C9CA",
-    fontSize: 14,
-  },
-  price: {
-    fontSize: 22,
-    color: "#E7F6F2",
-    fontWeight: 600,
-  },
-  meta: {
-    marginTop: 10,
-    color: "#A5C9CA",
-    fontSize: 13,
-    display: "flex",
-    gap: 10,
-  },
-  seats: {
-    marginTop: 10,
-    color: "#E7F6F2",
-  },
-  actions: {
-    marginTop: 15,
-    display: "flex",
-    gap: 10,
-  },
-  secondary: {
-    background: "#A5C9CA",
-    border: "none",
-    padding: "8px 14px",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 600,
-  },
-  warning: {
-    background: "#E6B566",
-    border: "none",
-    padding: "8px 14px",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 600,
-    color: "#263232",
-  },
-  danger: {
-    background: "#D9534F",
-    border: "none",
-    padding: "8px 14px",
-    borderRadius: 8,
-    cursor: "pointer",
-    fontWeight: 600,
-    color: "white",
-  },
-  bookings: {
-    marginTop: 20,
-    background: "#263232",
-    padding: 14,
-    borderRadius: 12,
-    color: "#E7F6F2",
-  },
-  list: {
-    paddingLeft: 18,
-    marginTop: 10,
-  },
-  empty: {
-    color: "#A5C9CA",
-    fontStyle: "italic",
-  },
-};

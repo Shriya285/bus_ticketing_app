@@ -1,103 +1,56 @@
 const Bus = require("../models/bus");
 const Booking = require("../models/booking");
+const HttpError = require("../utils/httpError");
 
-/* =========================
-   ADMIN: Create Bus
-========================= */
-exports.createBus = async (req, res) => {
-  try {
-    const {
-      busNumber,
-      source,
-      destination,
-      startDateTime,
-      endDateTime,
-      price,
-      totalSeats,
-    } = req.body;
+// Builds the seat list the frontend draws, from the bus size and its bookings.
+function withSeats(bus, booked) {
+  const seats = Array.from({ length: bus.totalSeats }, (_, i) => ({
+    seatNumber: i + 1,
+    status: booked.has(i + 1) ? "BOOKED" : "AVAILABLE",
+  }));
+  return { ...bus.toObject(), seats };
+}
 
-    const seats = [];
-    for (let i = 1; i <= totalSeats; i++) {
-      seats.push({
-        seatNumber: i,
-        status: "AVAILABLE",
-      });
-    }
-
-    const bus = await Bus.create({
-      busNumber,
-      source,
-      destination,
-      startDateTime,
-      endDateTime,
-      price,
-      seats,
-    });
-
-    res.status(201).json(bus);
-  } catch (err) {
-    console.error("CREATE BUS ERROR:", err);
-    res.status(500).json({ message: "Failed to create bus" });
-  }
-};
-
-/* =========================
-   PUBLIC: Get All Buses
-========================= */
+/* PUBLIC: all buses with seat availability */
 exports.getAllBuses = async (req, res) => {
-  try {
-    const buses = await Bus.find();
-    res.status(200).json(buses);
-  } catch (err) {
-    res.status(500).json({ message: "Failed to fetch buses" });
+  const buses = await Bus.find().sort({ startDateTime: 1 });
+  const bookings = await Booking.find({}, "busId seats"); // no passenger details
+
+  const bookedByBus = new Map(buses.map((b) => [b.id, new Set()]));
+  for (const booking of bookings) {
+    const set = bookedByBus.get(booking.busId.toString());
+    if (set) booking.seats.forEach((n) => set.add(n));
   }
+
+  res.json(buses.map((b) => withSeats(b, bookedByBus.get(b.id))));
 };
 
-/* =========================
-   ADMIN: Reset Bus (🔥 FIXED)
-========================= */
-exports.resetBus = async (req, res) => {
+/* ADMIN: create a bus */
+exports.createBus = async (req, res) => {
+  const { busNumber, source, destination, startDateTime, endDateTime, price, totalSeats } = req.body;
   try {
-    const busId = req.params.id;
-
-    const bus = await Bus.findById(busId);
-    if (!bus) {
-      return res.status(404).json({ message: "Bus not found" });
-    }
-
-    // 1️⃣ Reset all seats
-    bus.seats.forEach(seat => {
-      seat.status = "AVAILABLE";
+    const bus = await Bus.create({
+      busNumber, source, destination, startDateTime, endDateTime, price, totalSeats,
     });
-    await bus.save();
-
-    // 2️⃣ DELETE ALL BOOKINGS FOR THIS BUS 🔥
-    await Booking.deleteMany({ busId });
-
-    res.json({ message: "Bus reset successful" });
+    res.status(201).json(withSeats(bus, new Set()));
   } catch (err) {
-    console.error("RESET BUS ERROR:", err);
-    res.status(500).json({ message: "Reset failed" });
+    if (err.code === 11000) throw new HttpError(409, "That bus number already exists");
+    throw err;
   }
 };
 
+/* ADMIN: free every seat by removing the bus's bookings */
+exports.resetBus = async (req, res) => {
+  if (!(await Bus.exists({ _id: req.params.id }))) throw new HttpError(404, "Bus not found");
+  await Booking.deleteMany({ busId: req.params.id });
+  res.json({ message: "Bus reset successful" });
+};
 
-/* =========================
-   ADMIN: Delete Bus
-========================= */
+/* ADMIN: delete a bus and its bookings */
 exports.deleteBus = async (req, res) => {
-  try {
-    const busId = req.params.id;
-
-    // 1️⃣ Delete all bookings for this bus
-    await require("../models/booking").deleteMany({ busId });
-
-    // 2️⃣ Delete the bus itself
-    await require("../models/bus").findByIdAndDelete(busId);
-
-    res.json({ message: "Bus deleted successfully" });
-  } catch (err) {
-    console.error("DELETE BUS ERROR:", err);
-    res.status(500).json({ message: "Failed to delete bus" });
-  }
+  // Bus first, so no new booking can start for it while we clean up.
+  const bus = await Bus.findByIdAndDelete(req.params.id);
+  if (!bus) throw new HttpError(404, "Bus not found");
+  await Booking.deleteMany({ busId: req.params.id });
+  res.json({ message: "Bus deleted successfully" });
 };
