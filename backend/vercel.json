@@ -1,0 +1,7 @@
+{
+  "framework": null,
+  "regions": ["bom1"],
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+}

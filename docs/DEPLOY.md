@@ -1,31 +1,34 @@
 # Deploying
 
-Order: database, backend, frontend, then connect them. Commit and push your code first.
+Three Vercel projects and one MongoDB Atlas database.
 
-## 1. MongoDB Atlas
-1. Change the database password if it was ever committed.
-2. Create a database user with read/write access and a long random password.
-3. Network Access: allow Render's outbound IP ranges for your region (shown in the Render dashboard). `0.0.0.0/0` is simpler but lets anyone try to connect.
-4. Copy the connection string and add a new database name, e.g. `.../busbook`. A new database avoids old duplicate seats blocking the unique index.
+| Project | Folder | Address |
+|---|---|---|
+| busbook-api | `backend` | https://busbook-api.vercel.app |
+| busbook | `frontend` | https://busbook-zeta.vercel.app |
+| busbook-classic | `frontend-classic` | https://busbook-classic.vercel.app |
 
-## 2. Backend on Render
-1. New > Web Service, and connect the GitHub repo.
-2. Root Directory `backend`, Build Command `npm ci`, Start Command `npm start`, Health Check Path `/health`.
-3. Environment variables:
-   - `MONGO_URI`: the Atlas string
-   - `JWT_SECRET`: a long random string
-   - `CORS_ORIGIN`: your Vercel address (fill in after step 3)
-4. Deploy, then open `https://<your-service>.onrender.com/health`.
+## Settings (stored in Vercel)
+- **busbook-api:** `MONGO_URI`, `JWT_SECRET`, `CORS_ORIGIN` (both frontend addresses, comma-separated, no trailing slash)
+- **busbook, busbook-classic:** `VITE_API_URL` = `https://busbook-api.vercel.app/api`
 
-On the free plan the service sleeps when idle, so the first request can be slow.
+In Atlas, Network Access must allow access from anywhere, because Vercel's addresses change. Use a long random database password.
 
-## 3. Frontend on Vercel
-1. Add New > Project, and import the repo.
-2. Root Directory `frontend` (Vite is detected).
-3. Environment variable `VITE_API_URL` = `https://<your-service>.onrender.com/api`
-4. Deploy. `vercel.json` makes page refreshes work on routes like `/my-bookings`.
+## Publish a change
+Run this inside the folder that changed:
 
-## 4. Connect and seed
-1. In Render, set `CORS_ORIGIN` to the Vercel address, with no trailing slash, and redeploy.
-2. Add demo data from your computer: put the Atlas `MONGO_URI` in `backend/.env` and run `npm run seed`. Set `SEED_ADMIN_PASSWORD` first if the demo admin should not be public.
-3. Log in on the live site and book a seat.
+```bash
+vercel deploy --prod
+```
+
+A changed setting takes effect after the next deploy.
+
+## Demo data
+With the live settings in `backend/.env.production` (ignored by Git):
+
+```bash
+cd backend
+node --env-file=.env.production scripts/seed.js
+```
+
+Run it again when the demo buses have departed: it moves their dates forward. `SEED_ADMIN_PASSWORD` sets a private admin password.

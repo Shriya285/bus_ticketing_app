@@ -1,5 +1,10 @@
 # BusBook: bus ticketing app
 
+**Live site:** https://busbook-zeta.vercel.app  
+**Classic design:** https://busbook-classic.vercel.app
+
+Click **Continue as guest** on the login page to try it.
+
 Passengers search by route and date, pick seats on a visual seat map, book up to 6 at once, and cancel one seat or a whole booking. Admins create, reset and delete buses and see who is on board.
 
 **Highlight:** two people can never buy the same seat, even if they click at the same moment. See [how atomic booking works](docs/ATOMIC_BOOKING.md).
@@ -13,7 +18,7 @@ Passengers search by route and date, pick seats on a visual seat map, book up to
 ## Architecture
 
 ```
-React app (Vercel)  --HTTPS + JWT-->  Express API (Render)  --->  MongoDB Atlas
+React app (Vercel)  --HTTPS + JWT-->  Express API (Vercel)  --->  MongoDB Atlas
 
 Request: route -> auth -> validation -> controller -> model
 Any error: one error handler -> { "error": { "message": "..." } }
@@ -29,7 +34,7 @@ Any error: one error handler -> { "error": { "message": "..." } }
 backend/src/     config, models, routes, controllers, middleware
 backend/scripts/ seed.js (demo data)
 frontend/src/    pages, components, api
-frontend-classic/ the earlier dark design, kept for reference (not deployed)
+frontend-classic/ the earlier dark design, kept for reference
 scripts/         race-test.js
 docs/            explanations
 ```
@@ -54,7 +59,7 @@ npm run dev              # http://localhost:5173
 
 ## Demo logins
 
-Created by `npm run seed`.
+Created by `npm run seed`. The live site uses a private admin password.
 
 | Role | Email | Password |
 |---|---|---|
