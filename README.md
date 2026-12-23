@@ -3,7 +3,7 @@
 **Live site:** https://busbook-zeta.vercel.app  
 **Classic design:** https://busbook-classic.vercel.app
 
-Try it with `user@demo.com` / `demo123`.
+Click **Continue as guest** on the login page to try it.
 
 Passengers search by route and date, pick seats on a visual seat map, book up to 6 at once, and cancel one seat or a whole booking. Admins create, reset and delete buses and see who is on board.
 

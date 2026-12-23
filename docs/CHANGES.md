@@ -130,3 +130,14 @@ FAIL: the seat should be sold exactly once
 - "On serverless, several copies of my backend can run at once. An in-memory lock would fail there, but the database index still works."
 - The database connection is opened once and reused by later requests.
 - Moving the function from the US to Mumbai cut the bus list from about 0.72s to 0.35s, because it now sits next to the database.
+
+## Step 9: Guest access
+
+**Changed**
+- The login page has a **Continue as guest** button, so visitors can try the app without an account.
+- The email and password boxes also show the demo login as a hint.
+
+**Interview points**
+- "The guest button uses the normal login route with a shared passenger account. I didn't add a way around authentication."
+- The demo password is visible in the browser on purpose. It only has passenger access, and the live admin password is different.
+- Trade-off: guests share one account, so they can see and cancel each other's bookings.

@@ -61,6 +61,7 @@ a { color: var(--bordeaux); text-underline-offset: 3px; }
 .btn.block { width: 100%; }
 .btn:disabled { background: #d3d5d0; border-color: #d3d5d0; color: #6a706e; cursor: not-allowed; }
 label { display: block; font-size: 0.85rem; color: var(--muted); }
+input::placeholder { color: var(--muted); opacity: 1; }
 input, select {
   display: block; width: 100%; height: 46px; margin-top: 4px; padding: 0 12px;
   border: 1px solid var(--pewter); border-radius: 2px; background: var(--raised); color: var(--ink); font: inherit;
